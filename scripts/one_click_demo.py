@@ -22,6 +22,7 @@ def main() -> int:
         sys.path.insert(0, str(src_path))
 
     try:
+        from airtable_image_embedder.image_fetcher import resolve_runtime_root
         from airtable_image_embedder.models import PipelineOptions
         from airtable_image_embedder.pipeline import run_embed_pipeline
     except ModuleNotFoundError as exc:
@@ -31,7 +32,7 @@ def main() -> int:
 
     output_dir = repo_root / "demo-output"
     output_dir.mkdir(parents=True, exist_ok=True)
-    demo_runtime_dir = output_dir / ".aie_runtime_demo"
+    demo_runtime_dir = resolve_runtime_root() / "demo"
     demo_runtime_dir.mkdir(parents=True, exist_ok=True)
     os.environ["AIE_RUNTIME_DIR"] = str(demo_runtime_dir)
     assets_dir = output_dir / "demo-assets"

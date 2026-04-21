@@ -4,12 +4,14 @@ __pycache__/
 
 # Local runtime/cache output
 .aie_runtime/
+.cache/
 .pytest_cache/
 .pytest_tmp/
 pytest-cache-files-*/
 pytest-run-*/
 pytest-tmp-root/
 pytest-local/
+*.egg-info/
 
 # Demo output artifacts
 demo-output/

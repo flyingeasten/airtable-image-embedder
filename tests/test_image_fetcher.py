@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import httpx
 
-from airtable_image_embedder.image_fetcher import ImageFetcher
+from airtable_image_embedder.image_fetcher import ImageFetcher, resolve_runtime_root
 from airtable_image_embedder import image_fetcher as image_fetcher_module
 
 
-def test_download_uses_per_run_cache(monkeypatch, sample_png_bytes: bytes) -> None:
+def test_download_uses_per_run_cache(monkeypatch, sample_png_bytes: bytes, tmp_path) -> None:
     calls: list[str] = []
 
     class FakeResponse:
@@ -35,6 +33,7 @@ def test_download_uses_per_run_cache(monkeypatch, sample_png_bytes: bytes) -> No
             return FakeResponse(url)
 
     monkeypatch.setattr(image_fetcher_module.httpx, "Client", FakeClient)
+    monkeypatch.setenv("AIE_RUNTIME_DIR", str(tmp_path / "runtime-cache"))
 
     fetcher = ImageFetcher(timeout=3)
     try:
@@ -53,7 +52,7 @@ def test_download_uses_per_run_cache(monkeypatch, sample_png_bytes: bytes) -> No
     assert not temp_dir.exists()
 
 
-def test_failed_download_is_cached(monkeypatch) -> None:
+def test_failed_download_is_cached(monkeypatch, tmp_path) -> None:
     calls: list[str] = []
 
     class FakeClient:
@@ -71,6 +70,7 @@ def test_failed_download_is_cached(monkeypatch) -> None:
             raise httpx.ConnectError("boom", request=httpx.Request("GET", url))
 
     monkeypatch.setattr(image_fetcher_module.httpx, "Client", FakeClient)
+    monkeypatch.setenv("AIE_RUNTIME_DIR", str(tmp_path / "runtime-cache"))
 
     fetcher = ImageFetcher(timeout=3)
     try:
@@ -83,3 +83,22 @@ def test_failed_download_is_cached(monkeypatch) -> None:
         assert calls == ["https://example.com/broken.png"]
     finally:
         fetcher.close()
+
+
+def test_resolve_runtime_root_prefers_env_override(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("AIE_RUNTIME_DIR", str(tmp_path / "custom-runtime"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+
+    runtime_root = resolve_runtime_root()
+
+    assert runtime_root == tmp_path / "custom-runtime"
+
+
+def test_resolve_runtime_root_uses_local_app_data_when_available(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("AIE_RUNTIME_DIR", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+    monkeypatch.delenv("APPDATA", raising=False)
+
+    runtime_root = resolve_runtime_root()
+
+    assert runtime_root == tmp_path / "local-app-data" / "AirtableImageEmbedder" / "runtime"

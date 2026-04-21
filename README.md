@@ -8,6 +8,7 @@ Convert an Airtable-exported CSV into an Excel workbook with one embedded previe
 - Adds a configurable preview column
 - Extracts the first Airtable-style image URL from each row
 - Downloads images with per-run URL caching
+- Stores runtime cache outside the project root by default
 - Generates an `.xlsx` file usable from CLI, UI, or automation
 
 ## Requirements
@@ -30,6 +31,7 @@ Optional flags:
 
 - `--output "Order基础资料_带图.xlsx"`
 - `--image-height 120`
+- `--max-images-per-row 3` (最多提取并嵌入前 3 张图，按预览列横向展开)
 - `--preview-column-name "图片预览"`
 - `--preview-column-position 1` (1-based index, blank/default means append at end)
 - `--timeout 20`
@@ -56,7 +58,14 @@ Note: the one-click demo starts a local image server and generates local demo as
 aie-ui
 ```
 
-The polished UI includes a clearer layout, fixed action bar (so the run button stays visible), status label, progress bar, improved logs, a new field to control preview-column position, and a `Load Demo CSV` shortcut button.
+The polished UI includes a clearer layout, fixed action bar (so the run button stays visible), status label, progress bar, improved logs, a new field to control preview-column position, max-images-per-row setting, and a `Load Demo CSV` shortcut button.
+
+## Runtime Cache
+
+- Default runtime cache path on Windows: `%LOCALAPPDATA%\AirtableImageEmbedder\runtime`
+- If `%LOCALAPPDATA%` is unavailable, the app falls back to `%APPDATA%\AirtableImageEmbedder\runtime`
+- You can override the location with environment variable `AIE_RUNTIME_DIR`
+- Each run uses its own temp subfolder and cleans it up automatically after generation
 
 ## Development
 

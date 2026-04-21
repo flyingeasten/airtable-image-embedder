@@ -108,3 +108,34 @@ def test_run_embed_pipeline_supports_custom_preview_column_position(tmp_path, mo
     headers = [cell.value for cell in sheet[1]]
     assert headers == ["图片预览", "sku", "image"]
     assert len(sheet._images) == 1
+
+
+def test_run_embed_pipeline_supports_multiple_images_per_row(tmp_path, monkeypatch) -> None:
+    csv_path = tmp_path / "orders-multi.csv"
+    pd.DataFrame(
+        [
+            {
+                "sku": "A1",
+                "image": "a.jpg (https://example.com/a.png), b.jpg (https://example.com/b.png), c.jpg (https://example.com/c.png)",
+            },
+        ]
+    ).to_csv(csv_path, index=False, encoding="utf-8-sig")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("airtable_image_embedder.pipeline.ImageFetcher", FakeFetcher)
+
+    summary = run_embed_pipeline(
+        PipelineOptions(
+            input_csv=csv_path,
+            image_column="image",
+            max_images_per_row=2,
+            image_height=80,
+        )
+    )
+
+    workbook = load_workbook(summary.output_path)
+    sheet = workbook.active
+    headers = [cell.value for cell in sheet[1]]
+    assert headers == ["sku", "image", "图片预览1", "图片预览2"]
+    assert len(sheet._images) == 2
+    assert summary.embedded_count == 2

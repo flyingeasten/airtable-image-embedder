@@ -31,6 +31,13 @@ def embed(
         min=1,
         help="1-based position of preview column in output sheet (default: append at end).",
     ),
+    max_images_per_row: int = typer.Option(
+        1,
+        "--max-images-per-row",
+        min=1,
+        max=10,
+        help="Maximum images to embed for each row.",
+    ),
     timeout: float = typer.Option(15.0, "--timeout", min=1.0),
 ) -> None:
     options = PipelineOptions(
@@ -40,6 +47,7 @@ def embed(
         image_height=image_height,
         preview_column_name=preview_column_name,
         preview_column_position=preview_column_position,
+        max_images_per_row=max_images_per_row,
         timeout=timeout,
     )
     try:

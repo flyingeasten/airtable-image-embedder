@@ -5,7 +5,7 @@ from pathlib import Path
 from .csv_reader import read_csv_with_fallback, validate_image_column
 from .excel_writer import write_workbook
 from .image_fetcher import ImageFetcher
-from .image_parser import extract_first_url
+from .image_parser import extract_urls
 from .messages import format_summary, info, warn
 from .models import PipelineOptions, RowImageInfo, RunSummary
 
@@ -22,6 +22,7 @@ def run_embed_pipeline(options: PipelineOptions) -> RunSummary:
     logs: list[str] = [
         info(f"Loaded CSV with encoding: {encoding}"),
         info(f"Using image column: {options.image_column}"),
+        info(f"Max images per row: {options.max_images_per_row}"),
     ]
 
     fetcher = ImageFetcher(timeout=options.timeout)
@@ -33,42 +34,41 @@ def run_embed_pipeline(options: PipelineOptions) -> RunSummary:
     try:
         for row_index, raw_value in enumerate(dataframe[options.image_column].tolist(), start=2):
             text_value = "" if raw_value is None else str(raw_value)
-            image_url = extract_first_url(raw_value)
-            if image_url is None:
+            image_urls = extract_urls(raw_value, limit=options.max_images_per_row)
+            if not image_urls:
                 empty_count += 1
                 image_rows.append(
                     RowImageInfo(
                         row_number=row_index,
                         source_value=text_value,
-                        image_url=None,
-                        local_path=None,
+                        image_urls=[],
+                        local_paths=[],
                     )
                 )
                 continue
 
-            result = fetcher.download(image_url)
-            if result.succeeded and result.path is not None:
-                embedded_count += 1
-                image_rows.append(
-                    RowImageInfo(
-                        row_number=row_index,
-                        source_value=text_value,
-                        image_url=image_url,
-                        local_path=result.path,
-                    )
-                )
-                continue
+            local_paths: list[Path] = []
+            row_warnings: list[str] = []
+            for image_url in image_urls:
+                result = fetcher.download(image_url)
+                if result.succeeded and result.path is not None:
+                    embedded_count += 1
+                    local_paths.append(result.path)
+                    continue
 
-            failed_count += 1
-            warning = warn(f"Row {row_index}: failed to download image from {image_url}")
-            logs.append(warning)
+                failed_count += 1
+                warning = warn(f"Row {row_index}: failed to download image from {image_url}")
+                logs.append(warning)
+                if result.error:
+                    row_warnings.append(result.error)
+
             image_rows.append(
                 RowImageInfo(
                     row_number=row_index,
                     source_value=text_value,
-                    image_url=image_url,
-                    local_path=None,
-                    warning=result.error,
+                    image_urls=image_urls,
+                    local_paths=local_paths,
+                    warnings=row_warnings,
                 )
             )
 
@@ -80,6 +80,7 @@ def run_embed_pipeline(options: PipelineOptions) -> RunSummary:
             preview_column_name=options.preview_column_name,
             image_height=options.image_height,
             preview_column_position=options.preview_column_position,
+            max_images_per_row=options.max_images_per_row,
         )
     finally:
         fetcher.close()

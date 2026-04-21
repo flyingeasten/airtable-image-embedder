@@ -6,36 +6,51 @@ from tkinter import filedialog, messagebox, ttk
 
 from .pipeline import run_embed_pipeline
 from .ui_helpers import (
+    POSITION_APPEND,
+    POSITION_AFTER_IMAGE,
+    POSITION_CUSTOM,
+    POSITION_MODE_VALUES,
     build_pipeline_options,
+    describe_preview_layout,
     find_demo_csv_path,
     load_image_columns,
+    parse_preview_position,
     suggest_output_path,
 )
 
-ACCENT = "#F47C2A"
-BG_PAGE = "#F6F4F2"
+BG_PAGE = "#F5F7FB"
 BG_CARD = "#FFFFFF"
-FG_MAIN = "#1B1E23"
-FG_MUTED = "#6B7280"
+FG_MAIN = "#1F2937"
+FG_SUB = "#667085"
+FG_MUTED = "#98A2B3"
+ACCENT = "#F47C2A"
+BTN_PRIMARY_BG = "#344054"
+BTN_PRIMARY_BG_DISABLED = "#C9D1DB"
+ENTRY_BG = "#FCFDFE"
+BORDER = "#D9E1EC"
 
 
 class AirtableImageEmbedderUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("Airtable Image Embedder")
-        self.root.geometry("1120x760")
-        self.root.minsize(980, 640)
+        self.root.geometry("1024x760")
+        self.root.minsize(940, 640)
         self.root.configure(bg=BG_PAGE)
 
         self.input_var = tk.StringVar()
         self.output_var = tk.StringVar()
         self.image_column_var = tk.StringVar()
         self.image_height_var = tk.StringVar(value="100")
+        self.max_images_var = tk.StringVar(value="3")
         self.preview_column_var = tk.StringVar(value="图片预览")
-        self.preview_position_mode_var = tk.StringVar(value="末尾（默认）")
+        self.preview_position_mode_var = tk.StringVar(value=POSITION_APPEND)
         self.preview_position_custom_var = tk.StringVar(value="")
         self.timeout_var = tk.StringVar(value="15")
-        self.status_var = tk.StringVar(value="准备就绪")
+        self.status_var = tk.StringVar(value="Ready")
+        self.preview_effect_var = tk.StringVar(
+            value="预计效果：会生成 图片预览1 ~ 图片预览3，加载列名后会显示准确插入位置。"
+        )
 
         self._current_columns: list[str] = []
 
@@ -49,175 +64,221 @@ class AirtableImageEmbedderUI:
 
         self._configure_style()
         self._build()
+        self._bind_live_updates()
+        self._on_position_mode_change()
+        self._update_preview_effect()
 
     def _configure_style(self) -> None:
         style = ttk.Style(self.root)
         style.theme_use("clam")
 
         style.configure("Page.TFrame", background=BG_PAGE)
-        style.configure("LeftPane.TFrame", background=BG_PAGE)
-        style.configure("Card.TFrame", background=BG_CARD, relief="flat")
-        style.configure("Card.TLabelframe", background=BG_CARD, borderwidth=1, relief="solid")
+        style.configure("Card.TFrame", background=BG_CARD)
+        style.configure(
+            "Card.TLabelframe",
+            background=BG_CARD,
+            borderwidth=1,
+            relief="solid",
+            bordercolor=BORDER,
+        )
         style.configure(
             "Card.TLabelframe.Label",
             background=BG_CARD,
             foreground=FG_MAIN,
             font=("Segoe UI", 11, "bold"),
         )
-        style.configure("Title.TLabel", background=BG_PAGE, foreground=FG_MAIN, font=("Segoe UI", 20, "bold"))
-        style.configure("Nav.TLabel", background=BG_PAGE, foreground=FG_MAIN, font=("Segoe UI", 11))
-        style.configure("Subtle.TLabel", background=BG_PAGE, foreground=FG_MUTED, font=("Segoe UI", 10))
+        style.configure("Title.TLabel", background=BG_PAGE, foreground=FG_MAIN, font=("Segoe UI", 24, "bold"))
+        style.configure("SubTitle.TLabel", background=BG_PAGE, foreground=FG_SUB, font=("Segoe UI", 10))
         style.configure("Field.TLabel", background=BG_CARD, foreground=FG_MAIN, font=("Segoe UI", 10, "bold"))
-        style.configure("Status.TLabel", background=BG_CARD, foreground=ACCENT, font=("Segoe UI", 10, "bold"))
-        style.configure("Primary.TButton", font=("Segoe UI", 10, "bold"), padding=(14, 8))
-        style.configure("Secondary.TButton", font=("Segoe UI", 10), padding=(10, 7))
+        style.configure("Hint.TLabel", background=BG_CARD, foreground=FG_SUB, font=("Segoe UI", 9))
+        style.configure("Effect.TLabel", background=BG_CARD, foreground=ACCENT, font=("Segoe UI", 9, "bold"))
+        style.configure("StatusLabel.TLabel", background=BG_CARD, foreground=FG_SUB, font=("Segoe UI", 10))
+        style.configure("StatusValue.TLabel", background=BG_CARD, foreground=FG_MAIN, font=("Segoe UI", 10, "bold"))
+        style.configure("Primary.TButton", font=("Segoe UI", 10, "bold"), padding=(18, 9))
+        style.configure("Secondary.TButton", font=("Segoe UI", 10), padding=(12, 8))
+        style.configure("TEntry", fieldbackground=ENTRY_BG, bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER)
+        style.configure(
+            "TCombobox",
+            fieldbackground=ENTRY_BG,
+            bordercolor=BORDER,
+            lightcolor=BORDER,
+            darkcolor=BORDER,
+            arrowsize=14,
+        )
+        style.configure(
+            "Horizontal.TProgressbar",
+            background=ACCENT,
+            troughcolor="#E9EEF5",
+            bordercolor="#E9EEF5",
+            lightcolor=ACCENT,
+            darkcolor=ACCENT,
+        )
         style.map(
             "Primary.TButton",
-            background=[("!disabled", ACCENT), ("disabled", "#E7BFA5")],
+            background=[("!disabled", BTN_PRIMARY_BG), ("disabled", BTN_PRIMARY_BG_DISABLED)],
             foreground=[("!disabled", "#FFFFFF"), ("disabled", "#FFFFFF")],
+        )
+        style.map(
+            "Secondary.TButton",
+            background=[("active", "#EEF2F7")],
         )
 
     def _build(self) -> None:
-        page = ttk.Frame(self.root, style="Page.TFrame", padding=16)
+        page = ttk.Frame(self.root, style="Page.TFrame", padding=20)
         page.pack(fill=tk.BOTH, expand=True)
-        page.columnconfigure(1, weight=1)
+        page.columnconfigure(0, weight=1)
+        page.columnconfigure(1, weight=2)
         page.rowconfigure(1, weight=1)
 
-        self._build_header(page)
-        self._build_left_brand(page)
-        self._build_main_content(page)
+        brand_card = ttk.Frame(page, style="Card.TFrame", padding=(22, 24))
+        brand_card.grid(row=0, column=0, rowspan=2, sticky=tk.NS, padx=(0, 16))
+        brand_card.configure(width=220)
+        brand_card.grid_propagate(False)
 
-    def _build_header(self, page: ttk.Frame) -> None:
-        header = ttk.Frame(page, style="Page.TFrame")
-        header.grid(row=0, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
-        header.columnconfigure(0, weight=1)
-        header.columnconfigure(1, weight=1)
-
-        left_nav = ttk.Frame(header, style="Page.TFrame")
-        left_nav.grid(row=0, column=0, sticky=tk.W)
-        ttk.Label(left_nav, text="对话", style="Nav.TLabel", foreground=ACCENT).pack(side=tk.LEFT, padx=(0, 14))
-        ttk.Label(left_nav, text="文件", style="Nav.TLabel").pack(side=tk.LEFT, padx=(0, 14))
-        ttk.Label(left_nav, text="任务", style="Nav.TLabel").pack(side=tk.LEFT, padx=(0, 14))
-        ttk.Label(left_nav, text="心迹", style="Nav.TLabel").pack(side=tk.LEFT)
-
-        right_nav = ttk.Frame(header, style="Page.TFrame")
-        right_nav.grid(row=0, column=1, sticky=tk.E)
-        ttk.Label(right_nav, text="⚙", style="Nav.TLabel").pack(side=tk.LEFT, padx=(0, 12))
-        ttk.Label(right_nav, text="🔔", style="Nav.TLabel").pack(side=tk.LEFT, padx=(0, 12))
-        ttk.Label(right_nav, text="◫", style="Nav.TLabel").pack(side=tk.LEFT)
-
-    def _build_left_brand(self, page: ttk.Frame) -> None:
-        left = ttk.Frame(page, style="LeftPane.TFrame", padding=(10, 20, 18, 10))
-        left.grid(row=1, column=0, sticky=tk.NS)
-
-        logo_canvas = tk.Canvas(left, width=150, height=150, bg=BG_PAGE, highlightthickness=0)
-        logo_canvas.pack(pady=(40, 20))
-        logo_canvas.create_oval(8, 8, 142, 142, width=20, outline=ACCENT)
-
-        mic_button = tk.Button(
-            left,
-            text="按住说话",
-            font=("Segoe UI", 11, "bold"),
-            bg="#FFFFFF",
-            fg=FG_MAIN,
-            relief=tk.GROOVE,
-            padx=20,
-            pady=10,
-            borderwidth=1,
+        brand_canvas = tk.Canvas(
+            brand_card,
+            width=144,
+            height=144,
+            bg=BG_CARD,
+            highlightthickness=0,
         )
-        mic_button.pack()
+        brand_canvas.grid(row=0, column=0, pady=(20, 16))
+        brand_canvas.create_oval(18, 18, 126, 126, width=18, outline=ACCENT)
 
-    def _build_main_content(self, page: ttk.Frame) -> None:
-        main = ttk.Frame(page, style="Page.TFrame")
-        main.grid(row=1, column=1, sticky=tk.NSEW)
-        main.columnconfigure(0, weight=1)
-        main.rowconfigure(3, weight=1)
+        tk.Label(brand_card, text="Airtable Image Embedder", font=("Segoe UI", 14, "bold"), bg=BG_CARD, fg=FG_MAIN).grid(
+            row=1, column=0, sticky=tk.W
+        )
+        tk.Label(
+            brand_card,
+            text="把 Airtable CSV 转成带图片预览的 Excel。\n适合订单、款式、样品等表格。",
+            bg=BG_CARD,
+            fg=FG_SUB,
+            font=("Segoe UI", 10),
+            justify=tk.LEFT,
+        ).grid(row=2, column=0, sticky=tk.W, pady=(8, 0))
 
-        title_card = ttk.Frame(main, style="Card.TFrame", padding=14)
-        title_card.grid(row=0, column=0, sticky=tk.EW)
-        title_card.columnconfigure(0, weight=1)
-        ttk.Label(title_card, text="Airtable Image Embedder", style="Title.TLabel").grid(row=0, column=0, sticky=tk.W)
+        tk.Label(
+            brand_card,
+            text="建议流程",
+            bg=BG_CARD,
+            fg=FG_MAIN,
+            font=("Segoe UI", 10, "bold"),
+        ).grid(row=3, column=0, sticky=tk.W, pady=(28, 6))
+        tk.Label(
+            brand_card,
+            text="1. 选择 CSV\n2. 选择图片列\n3. 点 Generate Excel",
+            bg=BG_CARD,
+            fg=FG_SUB,
+            font=("Segoe UI", 10),
+            justify=tk.LEFT,
+        ).grid(row=4, column=0, sticky=tk.W)
+
+        content = ttk.Frame(page, style="Page.TFrame")
+        content.grid(row=0, column=1, rowspan=2, sticky=tk.NSEW)
+        content.columnconfigure(0, weight=1)
+        content.rowconfigure(3, weight=1)
+
+        header = ttk.Frame(content, style="Page.TFrame")
+        header.grid(row=0, column=0, sticky=tk.EW)
+        header.columnconfigure(0, weight=1)
+        ttk.Label(header, text="Airtable Image Embedder", style="Title.TLabel").grid(row=0, column=0, sticky=tk.W)
         ttk.Label(
-            title_card,
-            text="把 Airtable CSV 转成带图片预览的 Excel（适合核对订单和样品）",
-            style="Subtle.TLabel",
-        ).grid(row=1, column=0, sticky=tk.W, pady=(2, 0))
+            header,
+            text="清爽的桌面工具界面，专注 CSV 转 Excel 图片预览这件事。",
+            style="SubTitle.TLabel",
+        ).grid(row=1, column=0, sticky=tk.W, pady=(4, 0))
 
-        settings_card = ttk.LabelFrame(main, text="运行参数", style="Card.TLabelframe", padding=14)
-        settings_card.grid(row=1, column=0, sticky=tk.EW, pady=(10, 8))
+        settings_card = ttk.LabelFrame(content, text="Run Settings", style="Card.TLabelframe", padding=16)
+        settings_card.grid(row=1, column=0, sticky=tk.EW, pady=(14, 8))
         settings_card.columnconfigure(1, weight=1)
+        settings_card.columnconfigure(2, weight=0)
+        settings_card.columnconfigure(3, weight=0)
 
-        ttk.Label(settings_card, text="Input CSV", style="Field.TLabel").grid(row=0, column=0, sticky=tk.W, pady=6)
-        ttk.Entry(settings_card, textvariable=self.input_var).grid(row=0, column=1, sticky=tk.EW, pady=6)
+        ttk.Label(settings_card, text="Input CSV", style="Field.TLabel").grid(row=0, column=0, sticky=tk.W, pady=7)
+        ttk.Entry(settings_card, textvariable=self.input_var).grid(row=0, column=1, sticky=tk.EW, pady=7)
         ttk.Button(settings_card, text="Browse", style="Secondary.TButton", command=self._choose_input).grid(
-            row=0, column=2, padx=(8, 0), pady=6
+            row=0, column=2, padx=(10, 0), pady=7
         )
         ttk.Button(settings_card, text="Load Demo CSV", style="Secondary.TButton", command=self._load_demo_csv).grid(
-            row=0, column=3, padx=(8, 0), pady=6
+            row=0, column=3, padx=(10, 0), pady=7
         )
 
-        ttk.Label(settings_card, text="Image Column", style="Field.TLabel").grid(row=1, column=0, sticky=tk.W, pady=6)
+        ttk.Label(settings_card, text="Image Column", style="Field.TLabel").grid(row=1, column=0, sticky=tk.W, pady=7)
         self.column_combo = ttk.Combobox(settings_card, textvariable=self.image_column_var, state="readonly")
-        self.column_combo.grid(row=1, column=1, sticky=tk.EW, pady=6)
+        self.column_combo.grid(row=1, column=1, sticky=tk.EW, pady=7)
         self.refresh_button = ttk.Button(
             settings_card, text="Reload Columns", style="Secondary.TButton", command=self._refresh_columns
         )
-        self.refresh_button.grid(row=1, column=2, padx=(8, 0), pady=6)
+        self.refresh_button.grid(row=1, column=2, padx=(10, 0), pady=7)
 
-        ttk.Label(settings_card, text="Output XLSX", style="Field.TLabel").grid(row=2, column=0, sticky=tk.W, pady=6)
-        ttk.Entry(settings_card, textvariable=self.output_var).grid(row=2, column=1, sticky=tk.EW, pady=6)
+        ttk.Label(settings_card, text="Output XLSX", style="Field.TLabel").grid(row=2, column=0, sticky=tk.W, pady=7)
+        ttk.Entry(settings_card, textvariable=self.output_var).grid(row=2, column=1, sticky=tk.EW, pady=7)
         ttk.Button(settings_card, text="Save As", style="Secondary.TButton", command=self._choose_output).grid(
-            row=2, column=2, padx=(8, 0), pady=6
+            row=2, column=2, padx=(10, 0), pady=7
         )
 
-        ttk.Label(settings_card, text="Image Height", style="Field.TLabel").grid(row=3, column=0, sticky=tk.W, pady=6)
-        ttk.Entry(settings_card, textvariable=self.image_height_var).grid(row=3, column=1, sticky=tk.EW, pady=6)
+        ttk.Label(settings_card, text="Image Height", style="Field.TLabel").grid(row=3, column=0, sticky=tk.W, pady=7)
+        ttk.Entry(settings_card, textvariable=self.image_height_var).grid(row=3, column=1, sticky=tk.EW, pady=7)
+
+        ttk.Label(settings_card, text="Max Images Per Row", style="Field.TLabel").grid(
+            row=3, column=2, sticky=tk.W, pady=7, padx=(10, 0)
+        )
+        ttk.Entry(settings_card, textvariable=self.max_images_var, width=10).grid(row=3, column=3, sticky=tk.W, pady=7)
 
         ttk.Label(settings_card, text="Preview Column Name", style="Field.TLabel").grid(
-            row=4, column=0, sticky=tk.W, pady=6
+            row=4, column=0, sticky=tk.W, pady=7
         )
-        ttk.Entry(settings_card, textvariable=self.preview_column_var).grid(row=4, column=1, sticky=tk.EW, pady=6)
+        ttk.Entry(settings_card, textvariable=self.preview_column_var).grid(row=4, column=1, sticky=tk.EW, pady=7)
 
         ttk.Label(settings_card, text="Preview Column Position", style="Field.TLabel").grid(
-            row=5, column=0, sticky=tk.W, pady=6
+            row=5, column=0, sticky=tk.W, pady=7
         )
         self.position_mode_combo = ttk.Combobox(
             settings_card,
             textvariable=self.preview_position_mode_var,
-            values=[
-                "末尾（默认）",
-                "最前（第1列）",
-                "在图片列后",
-                "自定义列号",
-            ],
+            values=POSITION_MODE_VALUES,
             state="readonly",
         )
-        self.position_mode_combo.grid(row=5, column=1, sticky=tk.EW, pady=6)
+        self.position_mode_combo.grid(row=5, column=1, sticky=tk.EW, pady=7)
         self.position_mode_combo.bind("<<ComboboxSelected>>", self._on_position_mode_change)
 
-        self.position_custom_entry = ttk.Entry(settings_card, textvariable=self.preview_position_custom_var, state="disabled")
-        self.position_custom_entry.grid(row=5, column=2, sticky=tk.EW, padx=(8, 0), pady=6)
-        ttk.Label(settings_card, text="仅“自定义列号”时填写", style="Subtle.TLabel").grid(
-            row=5, column=3, sticky=tk.W, padx=(8, 0), pady=6
+        self.position_custom_entry = ttk.Entry(
+            settings_card,
+            textvariable=self.preview_position_custom_var,
+            state="disabled",
+            width=10,
+        )
+        self.position_custom_entry.grid(row=5, column=2, sticky=tk.W, padx=(10, 0), pady=7)
+        ttk.Label(settings_card, text="只有选择“自定义列号”时才需要填写。", style="Hint.TLabel").grid(
+            row=5, column=3, sticky=tk.W, padx=(10, 0), pady=7
+        )
+
+        ttk.Label(
+            settings_card,
+            text="示例：选择“在图片列后”时，会自动放在你当前选择的 Image Column 后面。",
+            style="Hint.TLabel",
+        ).grid(row=6, column=1, columnspan=3, sticky=tk.W, pady=(0, 4))
+        ttk.Label(settings_card, textvariable=self.preview_effect_var, style="Effect.TLabel", wraplength=660).grid(
+            row=7, column=1, columnspan=3, sticky=tk.W, pady=(0, 8)
         )
 
         ttk.Label(settings_card, text="Request Timeout (s)", style="Field.TLabel").grid(
-            row=6, column=0, sticky=tk.W, pady=6
+            row=8, column=0, sticky=tk.W, pady=7
         )
-        ttk.Entry(settings_card, textvariable=self.timeout_var).grid(row=6, column=1, sticky=tk.EW, pady=6)
+        ttk.Entry(settings_card, textvariable=self.timeout_var).grid(row=8, column=1, sticky=tk.EW, pady=7)
 
-        action_card = ttk.Frame(main, style="Card.TFrame", padding=12)
+        action_card = ttk.Frame(content, style="Card.TFrame", padding=14)
         action_card.grid(row=2, column=0, sticky=tk.EW, pady=(0, 8))
         action_card.columnconfigure(2, weight=1)
 
         self.run_button = ttk.Button(action_card, text="Generate Excel", style="Primary.TButton", command=self._run)
         self.run_button.grid(row=0, column=0, sticky=tk.W)
-        ttk.Label(action_card, text="Status:", style="Field.TLabel").grid(row=0, column=1, sticky=tk.W, padx=(16, 6))
-        ttk.Label(action_card, textvariable=self.status_var, style="Status.TLabel").grid(row=0, column=2, sticky=tk.W)
+        ttk.Label(action_card, text="Status", style="StatusLabel.TLabel").grid(row=0, column=1, sticky=tk.W, padx=(16, 8))
+        ttk.Label(action_card, textvariable=self.status_var, style="StatusValue.TLabel").grid(row=0, column=2, sticky=tk.W)
         self.progress = ttk.Progressbar(action_card, mode="indeterminate")
         self.progress.grid(row=1, column=0, columnspan=3, sticky=tk.EW, pady=(10, 0))
 
-        log_card = ttk.LabelFrame(main, text="Run Log", style="Card.TLabelframe", padding=10)
+        log_card = ttk.LabelFrame(content, text="Run Log", style="Card.TLabelframe", padding=10)
         log_card.grid(row=3, column=0, sticky=tk.NSEW)
         log_card.columnconfigure(0, weight=1)
         log_card.rowconfigure(0, weight=1)
@@ -225,30 +286,52 @@ class AirtableImageEmbedderUI:
         self.log_text = tk.Text(
             log_card,
             wrap=tk.WORD,
-            bg="#FBFDFF",
+            bg="#FBFCFF",
             fg=FG_MAIN,
             relief=tk.FLAT,
             font=("Consolas", 10),
-            padx=10,
-            pady=10,
+            padx=12,
+            pady=12,
+            insertbackground=FG_MAIN,
         )
         self.log_text.grid(row=0, column=0, sticky=tk.NSEW)
         scrollbar = ttk.Scrollbar(log_card, orient=tk.VERTICAL, command=self.log_text.yview)
         scrollbar.grid(row=0, column=1, sticky=tk.NS)
         self.log_text.config(yscrollcommand=scrollbar.set)
-        self._set_logs(["[OK] UI ready.", "[OK] Use Load Demo CSV to validate quickly."])
+
+        self._set_logs(
+            [
+                "[OK] UI ready.",
+                "[OK] 先选择 CSV，然后点 Generate Excel。",
+                "[OK] 也可以直接点 Load Demo CSV 快速验证。",
+            ]
+        )
+
+    def _bind_live_updates(self) -> None:
+        watched_vars = [
+            self.image_column_var,
+            self.max_images_var,
+            self.preview_column_var,
+            self.preview_position_mode_var,
+            self.preview_position_custom_var,
+        ]
+        for variable in watched_vars:
+            variable.trace_add("write", self._on_live_values_changed)
+
+    def _on_live_values_changed(self, *_args: object) -> None:
+        self._update_preview_effect()
 
     def _on_position_mode_change(self, _event: object | None = None) -> None:
-        mode = self.preview_position_mode_var.get()
-        if mode == "自定义列号":
+        if self.preview_position_mode_var.get() == POSITION_CUSTOM:
             self.position_custom_entry.state(["!disabled"])
         else:
             self.position_custom_entry.state(["disabled"])
             self.preview_position_custom_var.set("")
+        self._update_preview_effect()
 
     def _set_running_state(self, running: bool) -> None:
         if running:
-            self.status_var.set("处理中...")
+            self.status_var.set("Processing...")
             self.run_button.state(["disabled"])
             self.refresh_button.state(["disabled"])
             self.progress.start(10)
@@ -306,32 +389,40 @@ class AirtableImageEmbedderUI:
         self.column_combo["values"] = columns
         if columns and self.image_column_var.get() not in columns:
             self.image_column_var.set(columns[0])
+        self._update_preview_effect()
 
     def _parse_preview_position(self) -> int | None:
-        mode = self.preview_position_mode_var.get().strip()
-        if mode == "末尾（默认）":
-            return None
-        if mode == "最前（第1列）":
-            return 1
-        if mode == "在图片列后":
-            image_col = self.image_column_var.get().strip()
-            if not image_col:
-                raise ValueError("Please select Image Column first.")
-            if image_col not in self._current_columns:
-                raise ValueError("Image Column not in current CSV headers; click Reload Columns.")
-            return self._current_columns.index(image_col) + 2
-        if mode == "自定义列号":
-            raw_value = self.preview_position_custom_var.get().strip()
-            if not raw_value:
-                raise ValueError("Custom position mode selected; please enter a column number.")
-            try:
-                parsed = int(raw_value)
-            except ValueError as exc:
-                raise ValueError("Custom position must be an integer.") from exc
-            if parsed < 1:
-                raise ValueError("Custom position must be >= 1.")
-            return parsed
-        return None
+        return parse_preview_position(
+            mode=self.preview_position_mode_var.get(),
+            current_columns=self._current_columns,
+            image_column=self.image_column_var.get().strip(),
+            custom_value=self.preview_position_custom_var.get(),
+        )
+
+    def _update_preview_effect(self) -> None:
+        try:
+            max_images = max(1, int(self.max_images_var.get().strip() or "1"))
+        except ValueError:
+            max_images = 1
+
+        preview_name = self.preview_column_var.get().strip() or "图片预览"
+        try:
+            preview_position = parse_preview_position(
+                mode=self.preview_position_mode_var.get(),
+                current_columns=self._current_columns,
+                image_column=self.image_column_var.get().strip(),
+                custom_value=self.preview_position_custom_var.get(),
+            )
+            preview_text = describe_preview_layout(
+                current_columns=self._current_columns,
+                image_column=self.image_column_var.get().strip(),
+                preview_column_name=preview_name,
+                max_images_per_row=max_images,
+                preview_column_position=preview_position,
+            )
+        except ValueError as exc:
+            preview_text = f"预计效果：{exc}"
+        self.preview_effect_var.set(preview_text)
 
     def _run(self) -> None:
         self._set_running_state(True)
@@ -342,6 +433,7 @@ class AirtableImageEmbedderUI:
                 image_column=self.image_column_var.get().strip(),
                 output_xlsx=self.output_var.get().strip(),
                 image_height=int(self.image_height_var.get().strip()),
+                max_images_per_row=int(self.max_images_var.get().strip()),
                 preview_column_name=self.preview_column_var.get().strip() or "图片预览",
                 preview_column_position=self._parse_preview_position(),
                 timeout=float(self.timeout_var.get().strip()),
@@ -349,13 +441,13 @@ class AirtableImageEmbedderUI:
             summary = run_embed_pipeline(options)
         except Exception as exc:
             self._set_logs([f"[ERROR] {exc}"])
-            self.status_var.set("失败")
+            self.status_var.set("Failed")
             messagebox.showerror("Run Failed", str(exc))
             self._set_running_state(False)
             return
 
         self._set_logs(summary.logs)
-        self.status_var.set("完成")
+        self.status_var.set("Completed")
         self._set_running_state(False)
         messagebox.showinfo("Completed", f"Excel generated:\n{summary.output_path}")
 
@@ -373,4 +465,3 @@ def launch() -> None:
 
 def main() -> None:
     launch()
-

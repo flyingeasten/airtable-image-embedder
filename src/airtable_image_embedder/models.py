@@ -13,6 +13,7 @@ class PipelineOptions:
     preview_column_name: str = "图片预览"
     # 1-based index in final worksheet; None appends to the end.
     preview_column_position: int | None = None
+    max_images_per_row: int = 1
     timeout: float = 15.0
 
 
@@ -20,9 +21,9 @@ class PipelineOptions:
 class RowImageInfo:
     row_number: int
     source_value: str
-    image_url: str | None
-    local_path: Path | None
-    warning: str | None = None
+    image_urls: list[str]
+    local_paths: list[Path]
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)

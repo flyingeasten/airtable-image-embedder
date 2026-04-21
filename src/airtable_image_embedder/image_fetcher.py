@@ -12,6 +12,22 @@ from urllib.parse import urlparse
 import httpx
 
 
+def resolve_runtime_root() -> Path:
+    configured = os.environ.get("AIE_RUNTIME_DIR", "").strip()
+    if configured:
+        return Path(configured)
+
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        return Path(local_app_data) / "AirtableImageEmbedder" / "runtime"
+
+    app_data = os.environ.get("APPDATA", "").strip()
+    if app_data:
+        return Path(app_data) / "AirtableImageEmbedder" / "runtime"
+
+    return Path.home() / ".airtable-image-embedder" / "runtime"
+
+
 @dataclass(slots=True)
 class DownloadResult:
     url: str
@@ -27,8 +43,7 @@ class ImageFetcher:
     def __init__(self, timeout: float = 15.0) -> None:
         self.timeout = timeout
         self._cache: dict[str, DownloadResult] = {}
-        runtime_dir = os.environ.get("AIE_RUNTIME_DIR", "").strip()
-        runtime_root = Path(runtime_dir) if runtime_dir else (Path.cwd() / ".aie_runtime")
+        runtime_root = resolve_runtime_root()
         runtime_root.mkdir(parents=True, exist_ok=True)
         self._temp_dir = runtime_root / f"aie-images-{uuid.uuid4().hex[:12]}"
         self._temp_dir.mkdir(parents=True, exist_ok=True)

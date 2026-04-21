@@ -28,14 +28,14 @@ def test_write_workbook_preserves_rows_and_embeds_preview_image(
             RowImageInfo(
                 row_number=2,
                 source_value="one",
-                image_url="https://example.com/one.png",
-                local_path=image_path,
+                image_urls=["https://example.com/one.png"],
+                local_paths=[image_path],
             ),
             RowImageInfo(
                 row_number=3,
                 source_value="",
-                image_url=None,
-                local_path=None,
+                image_urls=[],
+                local_paths=[],
             ),
         ],
         output_path=output_path,
