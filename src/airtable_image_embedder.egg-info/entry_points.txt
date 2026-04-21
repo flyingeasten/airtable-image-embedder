@@ -1,0 +1,3 @@
+[console_scripts]
+aie = airtable_image_embedder.cli:main
+aie-ui = airtable_image_embedder.ui:main

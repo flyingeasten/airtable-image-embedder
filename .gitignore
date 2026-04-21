@@ -1,0 +1,19 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local runtime/cache output
+.aie_runtime/
+.pytest_cache/
+.pytest_tmp/
+pytest-cache-files-*/
+pytest-run-*/
+pytest-tmp-root/
+pytest-local/
+
+# Demo output artifacts
+demo-output/
+
+# Local environment noise
+.DS_Store
+Thumbs.db

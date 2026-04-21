@@ -1,0 +1,6 @@
+Order ID,Style Code,Color,Size Run,Shoe Image (from Style),Qty
+PO-1001,ST-Runner-01,Black,"39/40/41","runner-black.jpg (https://upload.wikimedia.org/wikipedia/commons/7/79/Running_shoe_asics.jpg)",120
+PO-1002,ST-Runner-02,White,"38/39/40","runner-white.jpg (https://upload.wikimedia.org/wikipedia/commons/9/98/Nike_shoes.jpg)",90
+PO-1003,ST-Sneaker-03,Blue,"40/41/42","sneaker-blue.jpg (https://upload.wikimedia.org/wikipedia/commons/3/3e/Sneakers.jpg)",60
+PO-1004,ST-Slipper-04,Grey,"41/42/43","",45
+PO-1005,ST-Sample-05,Red,"39/40/41","sample-red.jpg (https://example.invalid/not-found.jpg)",30
