@@ -60,6 +60,62 @@ aie-ui
 
 The polished UI includes a clearer layout, fixed action bar (so the run button stays visible), status label, progress bar, improved logs, a new field to control preview-column position, max-images-per-row setting, and a `Load Demo CSV` shortcut button.
 
+## Build EXE
+
+For Windows distribution, this project can be packaged into a single-file desktop executable with PyInstaller.
+
+Install build dependency:
+
+```powershell
+python -m pip install -e .[dev]
+```
+
+Build command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_exe.ps1
+```
+
+Or double-click:
+
+```text
+scripts\build_exe.bat
+```
+
+Build output:
+
+```text
+dist\AirtableImageEmbedder.exe
+```
+
+## Build Installer
+
+This project also supports a lightweight Windows installer based on `IExpress` (built into Windows).
+
+Build command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_installer.ps1
+```
+
+Or double-click:
+
+```text
+scripts\build_installer.bat
+```
+
+Installer output:
+
+```text
+dist\AirtableImageEmbedder-Setup-0.1.0.exe
+```
+
+Installer behavior:
+
+- Installs to `%LOCALAPPDATA%\Programs\AirtableImageEmbedder`
+- Creates Desktop and Start Menu shortcuts
+- Adds an uninstall entry for the current user
+
 ## Runtime Cache
 
 - Default runtime cache path on Windows: `%LOCALAPPDATA%\AirtableImageEmbedder\runtime`

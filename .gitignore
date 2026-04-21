@@ -16,6 +16,10 @@ pytest-local/
 # Demo output artifacts
 demo-output/
 
+# Packaging output
+build/
+dist/
+
 # Local environment noise
 .DS_Store
 Thumbs.db
